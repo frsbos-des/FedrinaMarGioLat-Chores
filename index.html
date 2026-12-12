@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Family Chore Manager</title>
+  <meta name="description" content="Light, friendly family chore tracker and star reward app.">
+  <meta name="theme-color" content="#FF8A5B">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Family Chores">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+
+  <!-- Firebase Compat SDKs (loaded from CDN for zero-build static hosting) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ======================================================================
+       1. WELCOME / SIGN-IN SCREEN
+       ====================================================================== -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-hero">
+        <div class="app-badge-icon">🏡✨</div>
+        <h1 class="app-title">Family Chore Manager</h1>
+        <p class="app-subtitle">Team up on chores, earn stars, and celebrate together!</p>
+      </div>
+
+      <!-- Connection Status Pill -->
+      <div id="connection-pill" class="connection-pill">
+        <span id="connection-dot" class="status-dot"></span>
+        <span id="connection-label">Checking connection...</span>
+        <button type="button" id="btn-open-cloud-setup" class="pill-action-btn">Setup</button>
+      </div>
+
+      <!-- Auth Error Box -->
+      <div id="auth-error" class="alert-box alert-error hidden"></div>
+
+      <!-- CLOUD MODE: Member Login + Admin Google Sign-In -->
+      <div id="cloud-auth-panel" class="auth-panel hidden">
+        <div class="auth-section-card">
+          <div class="section-heading">
+            <span class="section-emoji">👋</span>
+            <div>
+              <h2>Family Member Sign-In</h2>
+              <p>Enter your name &amp; 6+ character family code once — your phone will remember you!</p>
+            </div>
+          </div>
+
+          <form id="member-signin-form" class="stack-form">
+            <div class="form-group">
+              <label for="member-login-name">Your Name (or Login Handle)</label>
+              <input type="text" id="member-login-name" class="input-lg" placeholder="e.g. Cristina, Marcos, Diego, Latte" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+              <label for="member-login-code">Your Family Code</label>
+              <input type="password" id="member-login-code" class="input-lg" placeholder="6+ character code" autocomplete="current-password" minlength="6" required>
+            </div>
+            <button type="submit" id="btn-member-signin" class="btn btn-primary btn-xl">
+              <span>🚀</span> Let's Go!
+            </button>
+          </form>
+        </div>
+
+        <div class="divider-or"><span>or Admin</span></div>
+
+        <button type="button" id="btn-google-admin-signin" class="btn btn-google btn-xl">
+          <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+          <span>Federico (Admin) — Sign in with Gmail</span>
+        </button>
+      </div>
+
+      <!-- LOCAL DEMO MODE: Profile Cards + Optional Member Code Demo -->
+      <div id="demo-auth-panel" class="auth-panel hidden">
+        <div class="alert-box alert-info">
+          <strong>📱 Local Preview Mode</strong> — Data is saved in this browser so you can test every screen right away. Connect Firebase in <strong>Setup</strong> when ready to sync all phones online!
+        </div>
+
+        <h2 class="picker-title">Who's using the app?</h2>
+        <div id="demo-profile-grid" class="profile-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       2. MAIN APP SHELL
+       ====================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div id="header-avatar" class="header-avatar">🧑</div>
+        <div>
+          <div class="header-title-row">
+            <h1 id="header-greeting" class="header-greeting">Hi!</h1>
+            <span id="header-role-badge" class="role-badge">Member</span>
+          </div>
+          <p id="header-subline" class="header-subline">Family Chore Manager</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btn-install-pwa" class="btn-chip hidden" title="Install App">📲 Install</button>
+        <button type="button" id="btn-cloud-badge" class="btn-chip" title="Sync Status">☁️</button>
+        <button type="button" id="btn-switch-user" class="btn-chip" title="Switch User">🔄 Switch</button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="main-content">
+
+      <!-- ==================================================================
+           ADMIN VIEW (5 TABS)
+           ================================================================== -->
+      <div id="admin-view" class="role-view hidden">
+
+        <!-- ADMIN TAB 1: ALL TASKS -->
+        <section id="admin-tab-tasks" class="tab-panel">
+          <div class="panel-header">
+            <div>
+              <h2>📋 All Pending Tasks</h2>
+              <p class="panel-desc">Track, edit, complete, or delete household chores.</p>
+            </div>
+            <div class="segmented-control" role="tablist">
+              <button type="button" class="seg-btn active" data-admin-tasks-view="all">All Pending</button>
+              <button type="button" class="seg-btn" data-admin-tasks-view="by-member">By Member</button>
+            </div>
+          </div>
+
+          <div id="admin-freq-filters" class="filter-chips">
+            <button type="button" class="chip active" data-freq="all">✨ All</button>
+            <button type="button" class="chip" data-freq="daily">☀️ Today</button>
+            <button type="button" class="chip" data-freq="weekly">📅 Weekly</button>
+            <button type="button" class="chip" data-freq="monthly">🗓️ Monthly</button>
+            <button type="button" class="chip" data-freq="seasonal">🍂 Seasonal</button>
+          </div>
+
+          <div id="admin-tasks-container" class="cards-list"></div>
+        </section>
+
+        <!-- ADMIN TAB 2: ADD NEW TASK -->
+        <section id="admin-tab-add" class="tab-panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>➕ Add New Task</h2>
+              <p class="panel-desc">Create a one-time or repeating chore for one person or the whole family.</p>
+            </div>
+          </div>
+
+          <form id="add-task-form" class="card form-card">
+            <div class="form-group">
+              <label for="new-task-title">Task Title</label>
+              <input type="text" id="new-task-title" class="input-lg" placeholder="e.g. Empty dishwasher, Walk Latte, Vacuum living room" required>
+            </div>
+
+            <div class="form-group">
+              <label>Pick a Fun Icon</label>
+              <div id="task-icon-picker" class="emoji-picker"></div>
+              <input type="hidden" id="new-task-icon" value="🧹">
+            </div>
+
+            <div class="form-group">
+              <label for="new-task-notes">Helpful Note (Optional)</label>
+              <input type="text" id="new-task-notes" class="input-md" placeholder="e.g. Don't forget the top rack!">
+            </div>
+
+            <div class="form-group">
+              <label>Category / Frequency</label>
+              <div class="option-grid option-grid-4" id="new-task-freq-grid">
+                <button type="button" class="option-card active" data-value="daily">
+                  <span class="opt-emoji">☀️</span>
+                  <span class="opt-title">Daily</span>
+                  <span class="opt-sub">Shows in Today</span>
+                </button>
+                <button type="button" class="option-card" data-value="weekly">
+                  <span class="opt-emoji">📅</span>
+                  <span class="opt-title">Weekly</span>
+                  <span class="opt-sub">Once a week</span>
+                </button>
+                <button type="button" class="option-card" data-value="monthly">
+                  <span class="opt-emoji">🗓️</span>
+                  <span class="opt-title">Monthly</span>
+                  <span class="opt-sub">Once a month</span>
+                </button>
+                <button type="button" class="option-card" data-value="seasonal">
+                  <span class="opt-emoji">🍂</span>
+                  <span class="opt-title">Seasonal</span>
+                  <span class="opt-sub">Each season</span>
+                </button>
+              </div>
+              <input type="hidden" id="new-task-frequency" value="daily">
+            </div>
+
+            <div class="form-group">
+              <label>Schedule Type</label>
+              <div class="option-grid option-grid-2" id="new-task-schedule-grid">
+                <button type="button" class="option-card active" data-value="repeat">
+                  <span class="opt-emoji">🔁</span>
+                  <span class="opt-title">Repeat Task</span>
+                  <span class="opt-sub">Resets cleanly each cycle</span>
+                </button>
+                <button type="button" class="option-card" data-value="one_time">
+                  <span class="opt-emoji">🎯</span>
+                  <span class="opt-title">One-Time Task</span>
+                  <span class="opt-sub">Done once, then archived</span>
+                </button>
+              </div>
+              <input type="hidden" id="new-task-schedule" value="repeat">
+            </div>
+
+            <div class="form-group">
+              <label>Assign To</label>
+              <div class="option-grid option-grid-3" id="new-task-assign-grid">
+                <button type="button" class="option-card active" data-value="one">
+                  <span class="opt-emoji">👤</span>
+                  <span class="opt-title">One Member</span>
+                  <span class="opt-sub">Pick a person</span>
+                </button>
+                <button type="button" class="option-card" data-value="all_individual">
+                  <span class="opt-emoji">👨‍👩‍👧‍👦</span>
+                  <span class="opt-title">All (Each Own)</span>
+                  <span class="opt-sub">Everyone does theirs</span>
+                </button>
+                <button type="button" class="option-card" data-value="all_shared">
+                  <span class="opt-emoji">🤝</span>
+                  <span class="opt-title">All (Shared)</span>
+                  <span class="opt-sub">First to finish wins</span>
+                </button>
+              </div>
+              <input type="hidden" id="new-task-assign-type" value="one">
+            </div>
+
+            <div class="form-group" id="new-task-member-group">
+              <label>Select Family Member</label>
+              <div id="new-task-member-picker" class="member-pill-picker"></div>
+              <input type="hidden" id="new-task-member-id" value="">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-xl">
+              <span>✨</span> Create Task
+            </button>
+          </form>
+        </section>
+
+        <!-- ADMIN TAB 3: ALL COMPLETED TASKS -->
+        <section id="admin-tab-completed" class="tab-panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>✅ Completed Tasks</h2>
+              <p class="panel-desc">Chronological chore history grouped by family member.</p>
+            </div>
+            <div class="segmented-control" id="admin-completed-period-type">
+              <button type="button" class="seg-btn active" data-period="day">Day</button>
+              <button type="button" class="seg-btn" data-period="week">Week</button>
+              <button type="button" class="seg-btn" data-period="month">Month</button>
+            </div>
+          </div>
+
+          <div class="period-navigator">
+            <button type="button" class="btn-nav-arrow" id="admin-period-prev" aria-label="Previous period">◀</button>
+            <div id="admin-period-label" class="period-label">Today</div>
+            <button type="button" class="btn-nav-arrow" id="admin-period-next" aria-label="Next period">▶</button>
+          </div>
+
+          <div id="admin-completed-container" class="cards-list"></div>
+        </section>
+
+        <!-- ADMIN TAB 4: STARS EARNED -->
+        <section id="admin-tab-stars" class="tab-panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>⭐ Stars Earned &amp; Rewards</h2>
+              <p class="panel-desc">Award weekly stars for 100% completion and record star trade-ins.</p>
+            </div>
+          </div>
+
+          <!-- Weekly Completion Spotlight -->
+          <div class="card section-card">
+            <div class="card-top-row">
+              <div>
+                <h3>🏆 Weekly Chore Check-In</h3>
+                <p class="muted-text" id="admin-star-week-label">Current Week</p>
+              </div>
+              <div class="period-mini-nav">
+                <button type="button" class="btn-nav-arrow-sm" id="star-week-prev">◀</button>
+                <button type="button" class="btn-nav-arrow-sm" id="star-week-next">▶</button>
+              </div>
+            </div>
+            <div id="admin-weekly-star-checklist" class="weekly-star-list"></div>
+          </div>
+
+          <!-- Stars Ledger -->
+          <div class="card section-card">
+            <h3>🌟 Family Star Balances</h3>
+            <div id="admin-star-ledger" class="star-ledger-grid"></div>
+          </div>
+
+          <!-- Trade-In & Bonus Forms -->
+          <div class="two-col-grid">
+            <form id="trade-stars-form" class="card form-card">
+              <h3>🎁 Trade In Stars</h3>
+              <p class="muted-text">Redeem active stars and save what they were used for.</p>
+              <div class="form-group">
+                <label for="trade-member-select">Family Member</label>
+                <select id="trade-member-select" class="input-md" required></select>
+              </div>
+              <div class="form-group">
+                <label for="trade-stars-amount">Stars to Trade In</label>
+                <input type="number" id="trade-stars-amount" class="input-md" min="1" step="1" placeholder="e.g. 10" required>
+              </div>
+              <div class="form-group">
+                <label for="trade-stars-desc">What was it used for? (Required)</label>
+                <input type="text" id="trade-stars-desc" class="input-md" placeholder="e.g. Movie night pick, Ice cream outing" required>
+              </div>
+              <button type="submit" class="btn btn-amber btn-lg">🎁 Record Trade-In</button>
+            </form>
+
+            <form id="bonus-stars-form" class="card form-card">
+              <h3>✨ Award Bonus Star</h3>
+              <p class="muted-text">Give an extra star for helpfulness or special effort.</p>
+              <div class="form-group">
+                <label for="bonus-member-select">Family Member</label>
+                <select id="bonus-member-select" class="input-md" required></select>
+              </div>
+              <div class="form-group">
+                <label for="bonus-stars-amount">Stars to Award</label>
+                <input type="number" id="bonus-stars-amount" class="input-md" min="1" max="20" value="1" required>
+              </div>
+              <div class="form-group">
+                <label for="bonus-stars-desc">Reason / Note</label>
+                <input type="text" id="bonus-stars-desc" class="input-md" placeholder="e.g. Helped clean the garage!" required>
+              </div>
+              <button type="submit" class="btn btn-teal btn-lg">⭐ Award Star(s)</button>
+            </form>
+          </div>
+
+          <!-- Star History -->
+          <div class="card section-card">
+            <h3>📜 Star &amp; Trade-In History</h3>
+            <div id="admin-star-history" class="history-list"></div>
+          </div>
+        </section>
+
+        <!-- ADMIN TAB 5: FAMILY -->
+        <section id="admin-tab-family" class="tab-panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>👨‍👩‍👧‍👦 Family Circle</h2>
+              <p class="panel-desc">Add or edit family members and manage their 6+ character login codes.</p>
+            </div>
+          </div>
+
+          <div id="family-list-container" class="family-grid"></div>
+
+          <form id="add-member-form" class="card form-card">
+            <h3>➕ Add Family Member</h3>
+            <div class="two-col-grid">
+              <div class="form-group">
+                <label for="new-member-name">Name</label>
+                <input type="text" id="new-member-name" class="input-md" placeholder="e.g. Sofia" required>
+              </div>
+              <div class="form-group">
+                <label for="new-member-code">Initial Access Code (6+ chars)</label>
+                <input type="text" id="new-member-code" class="input-md" placeholder="e.g. sofia26" minlength="6" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Avatar Icon</label>
+              <div id="new-member-avatar-picker" class="emoji-picker"></div>
+              <input type="hidden" id="new-member-avatar" value="🦊">
+            </div>
+
+            <div class="form-group">
+              <label>Favorite Color</label>
+              <div id="new-member-color-picker" class="color-picker"></div>
+              <input type="hidden" id="new-member-color" value="#FF8A5B">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg">➕ Add to Family</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- ==================================================================
+           MEMBER VIEW (3 TABS)
+           ================================================================== -->
+      <div id="member-view" class="role-view hidden">
+
+        <!-- Member Hero Star Strip -->
+        <div id="member-hero-banner" class="member-hero-banner">
+          <div class="hero-progress-info">
+            <span class="hero-pill" id="member-today-pill">☀️ 0 left today</span>
+            <h2 id="member-hero-title">Ready to crush today's chores?</h2>
+            <p id="member-weekly-progress-text">Weekly progress: 0/0 chores</p>
+          </div>
+          <div class="hero-star-box">
+            <div class="hero-star-count">⭐ <span id="member-active-stars">0</span></div>
+            <div class="hero-star-label">Active Stars</div>
+          </div>
+        </div>
+
+        <!-- MEMBER TAB 1: ALL TASKS -->
+        <section id="member-tab-tasks" class="tab-panel">
+          <div class="panel-header">
+            <div>
+              <h2>🧹 Chores To Do</h2>
+              <p class="panel-desc">Tap the big button when you finish a chore!</p>
+            </div>
+            <div class="segmented-control" role="tablist">
+              <button type="button" class="seg-btn active" data-member-tasks-view="mine">My Chores</button>
+              <button type="button" class="seg-btn" data-member-tasks-view="by-member">Everyone</button>
+            </div>
+          </div>
+
+          <div id="member-freq-filters" class="filter-chips">
+            <button type="button" class="chip active" data-freq="all">✨ All</button>
+            <button type="button" class="chip" data-freq="daily">☀️ Today</button>
+            <button type="button" class="chip" data-freq="weekly">📅 Weekly</button>
+            <button type="button" class="chip" data-freq="monthly">🗓️ Monthly</button>
+            <button type="button" class="chip" data-freq="seasonal">🍂 Seasonal</button>
+          </div>
+
+          <div id="member-tasks-container" class="cards-list"></div>
+        </section>
+
+        <!-- MEMBER TAB 2: ALL COMPLETED TASKS -->
+        <section id="member-tab-completed" class="tab-panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>🎉 Completed Chores</h2>
+              <p class="panel-desc">Your completed chores appear first, followed by everyone else.</p>
+            </div>
+            <div class="segmented-control" id="member-completed-period-type">
+              <button type="button" class="seg-btn active" data-period="day">Day</button>
+              <button type="button" class="seg-btn" data-period="week">Week</button>
+              <button type="button" class="seg-btn" data-period="month">Month</button>
+            </div>
+          </div>
+
+          <div class="period-navigator">
+            <button type="button" class="btn-nav-arrow" id="member-period-prev" aria-label="Previous period">◀</button>
+            <div id="member-period-label" class="period-label">Today</div>
+            <button type="button" class="btn-nav-arrow" id="member-period-next" aria-label="Next period">▶</button>
+          </div>
+
+          <div id="member-completed-container" class="cards-list"></div>
+        </section>
+
+        <!-- MEMBER TAB 3: STARS (READ-ONLY) -->
+        <section id="member-tab-stars" class="tab-panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>⭐ Family Star Board</h2>
+              <p class="panel-desc">Complete all your weekly chores to earn a star! See everyone's totals &amp; rewards.</p>
+            </div>
+          </div>
+
+          <div id="member-star-ledger" class="star-ledger-grid"></div>
+
+          <div class="card section-card">
+            <h3>🎁 Reward &amp; Star History</h3>
+            <div id="member-star-history" class="history-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Navigation (Admin 5 tabs / Member 3 tabs) -->
+    <nav id="admin-bottom-nav" class="bottom-nav hidden" aria-label="Admin navigation">
+      <button type="button" class="nav-btn active" data-admin-tab="tasks">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label">All Tasks</span>
+      </button>
+      <button type="button" class="nav-btn" data-admin-tab="add">
+        <span class="nav-icon">➕</span>
+        <span class="nav-label">Add Task</span>
+      </button>
+      <button type="button" class="nav-btn" data-admin-tab="completed">
+        <span class="nav-icon">✅</span>
+        <span class="nav-label">Completed</span>
+      </button>
+      <button type="button" class="nav-btn" data-admin-tab="stars">
+        <span class="nav-icon">⭐</span>
+        <span class="nav-label">Stars</span>
+      </button>
+      <button type="button" class="nav-btn" data-admin-tab="family">
+        <span class="nav-icon">👨‍👩‍👧‍👦</span>
+        <span class="nav-label">Family</span>
+      </button>
+    </nav>
+
+    <nav id="member-bottom-nav" class="bottom-nav hidden" aria-label="Member navigation">
+      <button type="button" class="nav-btn active" data-member-tab="tasks">
+        <span class="nav-icon">🧹</span>
+        <span class="nav-label">All Tasks</span>
+      </button>
+      <button type="button" class="nav-btn" data-member-tab="completed">
+        <span class="nav-icon">✅</span>
+        <span class="nav-label">Completed</span>
+      </button>
+      <button type="button" class="nav-btn" data-member-tab="stars">
+        <span class="nav-icon">⭐</span>
+        <span class="nav-label">Stars</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ======================================================================
+       MODALS
+       ====================================================================== -->
+
+  <!-- Edit Task Modal -->
+  <div id="edit-task-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>✏️ Edit Task</h3>
+        <button type="button" class="modal-close" data-close-modal="edit-task-modal">✕</button>
+      </div>
+      <form id="edit-task-form" class="stack-form">
+        <input type="hidden" id="edit-task-id">
+        <div class="form-group">
+          <label for="edit-task-title">Task Title</label>
+          <input type="text" id="edit-task-title" class="input-md" required>
+        </div>
+        <div class="form-group">
+          <label for="edit-task-icon">Icon Emoji</label>
+          <input type="text" id="edit-task-icon" class="input-md" maxlength="4">
+        </div>
+        <div class="form-group">
+          <label for="edit-task-notes">Note</label>
+          <input type="text" id="edit-task-notes" class="input-md">
+        </div>
+        <div class="two-col-grid">
+          <div class="form-group">
+            <label for="edit-task-frequency">Category</label>
+            <select id="edit-task-frequency" class="input-md">
+              <option value="daily">Daily (Today)</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="seasonal">Seasonal</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="edit-task-schedule">Schedule</label>
+            <select id="edit-task-schedule" class="input-md">
+              <option value="repeat">Repeat</option>
+              <option value="one_time">One-Time</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="edit-task-assign-type">Assign Mode</label>
+          <select id="edit-task-assign-type" class="input-md">
+            <option value="one">One Member</option>
+            <option value="all_individual">All Members (Each Own)</option>
+            <option value="all_shared">All Members (Shared)</option>
+          </select>
+        </div>
+        <div class="form-group" id="edit-task-member-group">
+          <label for="edit-task-member-id">Assigned Member</label>
+          <select id="edit-task-member-id" class="input-md"></select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-soft" data-close-modal="edit-task-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Member / Set Code Modal -->
+  <div id="edit-member-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>👤 Edit Family Member</h3>
+        <button type="button" class="modal-close" data-close-modal="edit-member-modal">✕</button>
+      </div>
+      <form id="edit-member-form" class="stack-form">
+        <input type="hidden" id="edit-member-id">
+        <div class="form-group">
+          <label for="edit-member-name">Display Name</label>
+          <input type="text" id="edit-member-name" class="input-md" required>
+        </div>
+        <div class="two-col-grid">
+          <div class="form-group">
+            <label for="edit-member-avatar">Avatar Emoji</label>
+            <input type="text" id="edit-member-avatar" class="input-md" maxlength="4" required>
+          </div>
+          <div class="form-group">
+            <label for="edit-member-color">Accent Color</label>
+            <input type="color" id="edit-member-color" class="input-color">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-row">
+            <input type="checkbox" id="edit-member-active" checked>
+            <span>Active in chore rotation</span>
+          </label>
+        </div>
+        <div class="code-reset-box">
+          <label for="edit-member-new-code">Set / Reset Access Code (6+ chars, optional)</label>
+          <input type="text" id="edit-member-new-code" class="input-md" placeholder="Leave blank to keep current code" minlength="6">
+          <p class="muted-text" id="edit-member-handle-hint"></p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-soft" data-close-modal="edit-member-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Pick Member to Complete Shared Task (Admin) -->
+  <div id="complete-as-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>✅ Who completed this chore?</h3>
+        <button type="button" class="modal-close" data-close-modal="complete-as-modal">✕</button>
+      </div>
+      <p id="complete-as-task-title" class="muted-text"></p>
+      <div id="complete-as-member-list" class="profile-grid"></div>
+    </div>
+  </div>
+
+  <!-- Cloud / Firebase Setup Modal -->
+  <div id="cloud-setup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h3>☁️ Firebase Cloud Setup</h3>
+        <button type="button" class="modal-close" data-close-modal="cloud-setup-modal">✕</button>
+      </div>
+      <p class="muted-text">
+        To sync across all family phones online, create a free Firebase project (Firestore + Google &amp; Email/Password Auth) and either paste the config below to test on this device or save it permanently into <code>js/config.js</code> before publishing.
+      </p>
+      <form id="cloud-setup-form" class="stack-form">
+        <div class="form-group">
+          <label for="setup-admin-email">Admin Gmail Address (Federico)</label>
+          <input type="email" id="setup-admin-email" class="input-md" placeholder="federico@gmail.com">
+        </div>
+        <div class="form-group">
+          <label for="setup-firebase-json">Firebase Web Config JSON</label>
+          <textarea id="setup-firebase-json" class="input-textarea" rows="7" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}'></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-use-demo-mode" class="btn btn-soft">Use Local Demo Mode</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Connect Cloud</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/config.js" defer></script>
+  <script src="js/cycles.js" defer></script>
+  <script src="js/ui-helpers.js" defer></script>
+  <script src="js/store.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
