@@ -786,8 +786,24 @@
       e.preventDefault();
       try {
         const email = $('setup-admin-email').value.trim().toLowerCase();
-        const rawJson = $('setup-firebase-json').value.trim();
-        const parsed = JSON.parse(rawJson);
+        let rawJson = $('setup-firebase-json').value.trim();
+        if (!rawJson) {
+          throw new Error('Please paste your Firebase Web Config JSON first (or upload your updated js/config.js to GitHub).');
+        }
+        // Support pasting `const firebaseConfig = { ... };` directly from Firebase Console
+        rawJson = rawJson
+          .replace(/^(?:const|let|var)\s+\w+\s*=\s*/i, '')
+          .replace(/;+\s*$/, '');
+        let parsed;
+        try {
+          parsed = JSON.parse(rawJson);
+        } catch (_) {
+          const normalized = rawJson
+            .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+            .replace(/'([^']*)'/g, '"$1"')
+            .replace(/,\s*}/g, '}');
+          parsed = JSON.parse(normalized);
+        }
         if (!Config.isValidFirebaseConfig(parsed)) {
           throw new Error('Please paste a valid Firebase config JSON with apiKey and projectId.');
         }
