@@ -50,8 +50,8 @@
       cfg &&
       cfg.apiKey &&
       cfg.projectId &&
-      cfg.apiKey !== 'AIzaSyBnE5kyiooBul03A2YOl9wC5e47a7hddes' &&
-      cfg.projectId !== 'fedrinamargiolat-chore-app'
+      !String(cfg.apiKey).startsWith('YOUR_') &&
+      !String(cfg.projectId).startsWith('YOUR_')
     );
   }
 
